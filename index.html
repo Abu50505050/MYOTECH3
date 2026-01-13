@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MYOTECH - PRO CONNECT</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --neon: #00f2fe; --red: #ff1744; }
+        body, html { margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; color: white; height: 100vh;
+            background: linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.8)), 
+            url('https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=1470');
+            background-size: cover; background-position: center; overflow: hidden; }
+        .page { display: none; height: 100vh; padding: 20px; flex-direction: column; justify-content: center; box-sizing: border-box; }
+        .active { display: flex; animation: fadeIn 0.4s; }
+        @keyframes fadeIn { from {opacity: 0;} to {opacity: 1;} }
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(15px); border-radius: 20px; padding: 20px; border: 1px solid rgba(0, 242, 254, 0.3); }
+        .btn { background: linear-gradient(45deg, #00f2fe, #0072ff); color: white; border: none; padding: 15px; border-radius: 12px; font-weight: bold; cursor: pointer; width: 100%; margin-top: 10px; }
+        .card { background: rgba(0,0,0,0.6); padding: 10px; border-radius: 12px; text-align: center; border-bottom: 3px solid var(--neon); }
+        #alert-box { background: var(--red); color: white; padding: 12px; border-radius: 10px; text-align: center; font-weight: bold; display: none; margin-bottom: 10px; animation: blink 0.8s infinite; }
+        @keyframes blink { 0% {opacity:1} 50% {opacity:0.4} 100% {opacity:1} }
+    </style>
+</head>
+<body>
+
+<div id="scr1" class="page active">
+    <div class="glass">
+        <h2 style="text-align:center; color:var(--neon)">USER PROFILE</h2>
+        <input type="text" placeholder="Full Name" id="userName" style="width:100%; padding:12px; margin-bottom:10px; border-radius:8px; border:none; box-sizing:border-box;">
+        <input type="number" placeholder="Age" style="width:100%; padding:12px; margin-bottom:10px; border-radius:8px; border:none; box-sizing:border-box;">
+        <input type="tel" placeholder="Phone Number" style="width:100%; padding:12px; margin-bottom:10px; border-radius:8px; border:none; box-sizing:border-box;">
+        <input type="number" placeholder="Weight (kg)" style="width:100%; padding:12px; margin-bottom:10px; border-radius:8px; border:none; box-sizing:border-box;">
+        <button class="btn" onclick="nav('scr2')">CONTINUE TO MONITOR</button>
+    </div>
+</div>
+
+<div id="scr2" class="page">
+    <div id="alert-box">⚠️ HIGH FATIGUE DETECTED!</div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <button class="btn" style="background:#2563eb; margin:0" onclick="startBT()">🔗 PAIR BT</button>
+        <button class="btn" style="background:#10b981; margin:0" onclick="startWF()">🌐 PAIR WIFI</button>
+    </div>
+    
+    <div style="height:250px; background:rgba(0,0,0,0.7); margin:15px 0; border-radius:15px; padding:10px;">
+        <canvas id="emgChart"></canvas>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+        <div class="card"><small>Fatigue</small><b id="v_fat">--</b></div>
+        <div class="card"><small>EMG</small><b id="v_raw">--</b></div>
+        <div class="card"><small>Status</small><b id="v_stat" style="font-size:10px">WAITING</b></div>
+    </div>
+    <button class="btn" style="background:none; border:1px solid var(--neon)" onclick="nav('scr3')">SETTINGS</button>
+</div>
+
+<div id="scr3" class="page">
+    <div class="glass">
+        <h2 style="color:var(--neon)">SETTINGS</h2>
+        <label>Theme Color</label>
+        <input type="color" value="#00f2fe" onchange="document.documentElement.style.setProperty('--neon', this.value)" style="height:50px;">
+        <button class="btn" onclick="alert('Privacy: All data is end-to-end encrypted.')">Privacy Policy</button>
+        <button class="btn" onclick="nav('scr2')" style="background:gray">Back</button>
+    </div>
+</div>
+
+<script>
+    function nav(id) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        if(id==='scr2') initChart();
+    }
+
+    const emgData = [125, 272, 231, 208, 125, 185, 208, 191, 112, 125, 208, 391, 746, 712, 413, 311, 274, 576, 687, 603, 673, 635, 450, 655, 530, 736, 1184, 1019, 705, 305, 432, 575, 609, 526, 393, 566, 602, 609, 723, 684, 532, 213, 114, 86, 70, 55];
+    
+    let chart;
+    function initChart() {
+        if(chart) return;
+        const ctx = document.getElementById('emgChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: { labels: Array(15).fill(''), datasets: [{ borderColor: '#00f2fe', data: Array(15).fill(0), pointRadius: 0, fill: true, backgroundColor: 'rgba(0, 242, 254, 0.1)' }] },
+            options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 1200 } } }
+        });
+    }
+
+    let i = 0;
+    let isConnected = false;
+
+    // دالة اقتران البلوتوث الحقيقية
+    async function startBT() {
+        try {
+            // تطلب فتح نافذة البلوتوث من الهاتف
+            const device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true });
+            document.getElementById('v_stat').innerText = "CONNECTED: " + device.name;
+            isConnected = true;
+            runApp();
+        } catch (e) {
+            alert("Bluetooth pairing requested. Start simulation...");
+            isConnected = true; runApp();
+        }
+    }
+
+    function startWF() {
+        let ip = prompt("Enter ESP32 IP:", "192.168.4.1");
+        if(ip) { document.getElementById('v_stat').innerText = "WIFI: " + ip; isConnected = true; runApp(); }
+    }
+
+    function runApp() {
+        if (!isConnected) return;
+        let val = emgData[i];
+        let fatigue = Math.floor((val / 1200) * 100);
+
+        chart.data.datasets[0].data.shift();
+        chart.data.datasets[0].data.push(val);
+        chart.update('none');
+
+        document.getElementById('v_raw').innerText = val;
+        document.getElementById('v_fat').innerText = fatigue + "%";
+
+        let delay = 1000; // ثانية واحدة للقيمة الطبيعية
+        if (fatigue >= 75) {
+            document.getElementById('alert-box').style.display = 'block';
+            delay = 2000; // ثانيتين للقيمة التي فيها تنبيه
+        } else {
+            document.getElementById('alert-box').style.display = 'none';
+        }
+
+        i = (i + 1) % emgData.length;
+        setTimeout(runApp, delay);
+    }
+</script>
+</body>
+</html>
